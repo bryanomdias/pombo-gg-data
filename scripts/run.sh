@@ -13,8 +13,11 @@ else
   mkdir -p state
 fi
 
-# 2. baixa os dias que faltam e recalcula as médias
-node scripts/build.mjs
+# 2. página Heróis (no máximo a cada 6 h), depois os dias que faltam do histórico com o tempo que sobrar
+START=$(date +%s)
+node scripts/heroes.mjs || echo "Página Heróis falhou; tenta de novo na próxima execução"
+ELAPSED=$(( ($(date +%s) - START) / 60 ))
+BUDGET_MIN=$(( 75 - ELAPSED )) node scripts/build.mjs
 
 git config user.name "pombo-gg-bot"
 git config user.email "pombo-gg-bot@users.noreply.github.com"
@@ -35,4 +38,6 @@ git config user.email "pombo-gg-bot@users.noreply.github.com"
 git add data
 if git diff --cached --quiet; then echo "Médias sem mudança"; exit 0; fi
 git commit --quiet -m "Médias atualizadas $(date -u +%Y-%m-%d)"
+# se alguém mexeu no main durante a execução (ex.: editou um script), junta antes de enviar
+git pull --rebase --quiet origin main
 git push --quiet
