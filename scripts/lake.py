@@ -17,13 +17,20 @@ LOG_BASE = math.log(1.03)
 def log(*a): print(*a, flush=True)
 def out_of_time(): return (time.time() - STARTED) / 60 > BUDGET_MIN
 
-manifest = json.load(urllib.request.urlopen(LAKE + '/v1/manifest.json', timeout=120))
+# o servidor recusa o nome padrão do Python ("Python-urllib"): o robô se identifica
+UA = 'pombo-gg-data/1.0 (+https://github.com/bryanomdias/pombo-gg-data)'
+def http_json(url):
+  req = urllib.request.Request(url, headers={'User-Agent': UA, 'Accept': 'application/json'})
+  return json.load(urllib.request.urlopen(req, timeout=120))
+manifest = http_json(LAKE + '/v1/manifest.json')
 files = manifest['tables']['match_player']['files']
 log(f"Data lake versão {manifest.get('version')} gerada em {manifest.get('generated_at')}; {len(files)} arquivos de match_player")
 
 con = duckdb.connect()
 con.execute("INSTALL httpfs; LOAD httpfs;")
 con.execute("SET threads = 8; SET http_retries = 6; SET http_timeout = 120000;")
+try: con.execute(f"SET custom_user_agent = '{UA}'")
+except Exception: pass
 
 def files_for(day_start, day_end):
   urls = []
