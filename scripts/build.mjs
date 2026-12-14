@@ -10,6 +10,7 @@ const API = 'https://api.deadlock-api.com/v1';
 const WINDOW_DAYS = Number(process.env.WINDOW_DAYS ?? 30);   // janela móvel
 const DAY_SAMPLE = Number(process.env.DAY_SAMPLE ?? Infinity); // partidas por dia: todas (ou um limite, ex.: DAY_SAMPLE=8000)
 const SLICES = 8;                                           // fatias de 3 h por dia
+const PARALLEL = Number(process.env.PARALLEL ?? 4);         // fatias baixadas ao mesmo tempo (a API aceita até 16 consultas simultâneas)
 const BUDGET_MIN = Number(process.env.BUDGET_MIN ?? 75);    // tempo máximo baixando por execução
 let LIMIT = Number(process.env.LIMIT ?? 200);
 const MIN_SAMPLES = 20;
@@ -115,11 +116,17 @@ function roundDay(day) {
 async function fetchDay(dayStart) {
   const day = newDay();
   const slice = 86400 / SLICES;
-  for (let i = SLICES - 1; i >= 0; i--) {
-    const rows = await fetchSlice(dayStart + i * slice,dayStart + (i + 1) * slice,Math.ceil(DAY_SAMPLE / SLICES));
-    ingest(day,rows);
-    console.log(`    ${new Date((dayStart + i * slice) * 1000).toISOString().slice(11,16)}–${new Date((dayStart + (i + 1) * slice) * 1000).toISOString().slice(11,16)} UTC: ${rows.length} partidas`);
-  }
+  const pending = Array.from({length:SLICES},(_,k) => SLICES - 1 - k);
+  const t0 = Date.now();
+  await Promise.all(Array.from({length:PARALLEL},async () => {
+    while (pending.length) {
+      const i = pending.shift();
+      const rows = await fetchSlice(dayStart + i * slice,dayStart + (i + 1) * slice,Math.ceil(DAY_SAMPLE / SLICES));
+      ingest(day,rows);
+      console.log(`    ${new Date((dayStart + i * slice) * 1000).toISOString().slice(11,16)}–${new Date((dayStart + (i + 1) * slice) * 1000).toISOString().slice(11,16)} UTC: ${rows.length} partidas`);
+    }
+  }));
+  console.log(`  dia baixado em ${Math.round((Date.now() - t0) / 60000)} min`);
   return roundDay(day);
 }
 
@@ -133,6 +140,7 @@ const have = new Set((await readdir(STATE)).filter(f => f.endsWith('.json.gz')).
 for (const name of have) if (!wanted.some(t => ymd(t) === name)) { await unlink(new URL(name + '.json.gz',STATE)); have.delete(name); console.log(`Removido (fora da janela): ${name}`); }
 
 for (const t of wanted) {
+  if (process.env.SKIP_FETCH) break; // dias já vieram do data lake (scripts/lake.py)
   const name = ymd(t);
   if (have.has(name)) continue;
   if (outOfTime()) { console.log(`Tempo da execução acabou; ${name} e anteriores ficam para a próxima.`); break; }
