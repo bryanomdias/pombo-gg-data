@@ -8,7 +8,7 @@ import { gzipSync, gunzipSync } from 'node:zlib';
 
 const API = 'https://api.deadlock-api.com/v1';
 const WINDOW_DAYS = Number(process.env.WINDOW_DAYS ?? 30);   // janela móvel
-const DAY_SAMPLE = Number(process.env.DAY_SAMPLE ?? 8000);  // partidas por dia (amostra espalhada nas 24 h)
+const DAY_SAMPLE = Number(process.env.DAY_SAMPLE ?? Infinity); // partidas por dia: todas (ou um limite, ex.: DAY_SAMPLE=8000)
 const SLICES = 8;                                           // fatias de 3 h por dia
 const BUDGET_MIN = Number(process.env.BUDGET_MIN ?? 75);    // tempo máximo baixando por execução
 let LIMIT = Number(process.env.LIMIT ?? 200);
@@ -118,7 +118,7 @@ async function fetchDay(dayStart) {
   for (let i = SLICES - 1; i >= 0; i--) {
     const rows = await fetchSlice(dayStart + i * slice,dayStart + (i + 1) * slice,Math.ceil(DAY_SAMPLE / SLICES));
     ingest(day,rows);
-    process.stdout.write(`    fatia ${SLICES - i}/${SLICES}: ${rows.length} partidas\n`);
+    console.log(`    ${new Date((dayStart + i * slice) * 1000).toISOString().slice(11,16)}–${new Date((dayStart + (i + 1) * slice) * 1000).toISOString().slice(11,16)} UTC: ${rows.length} partidas`);
   }
   return roundDay(day);
 }
