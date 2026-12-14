@@ -1,0 +1,77 @@
+{
+ "updated": "2026-12-14T18:57:11.152Z",
+ "matches": 9000,
+ "buckets": {
+  "0": "até 25 min",
+  "1": "25–35 min",
+  "2": "mais de 35 min"
+ },
+ "tiers": {
+  "1": {
+   "name": "Initiate",
+   "matches": 6,
+   "games": 72,
+   "heroes": 0
+  },
+  "2": {
+   "name": "Seeker",
+   "matches": 340,
+   "games": 4080,
+   "heroes": 44
+  },
+  "3": {
+   "name": "Acolyte",
+   "matches": 1311,
+   "games": 15732,
+   "heroes": 44
+  },
+  "4": {
+   "name": "Sentinel",
+   "matches": 1993,
+   "games": 23880,
+   "heroes": 44
+  },
+  "5": {
+   "name": "Mystic",
+   "matches": 1797,
+   "games": 21504,
+   "heroes": 44
+  },
+  "6": {
+   "name": "Ritualist",
+   "matches": 1192,
+   "games": 14280,
+   "heroes": 44
+  },
+  "7": {
+   "name": "Emissary",
+   "matches": 735,
+   "games": 8820,
+   "heroes": 44
+  },
+  "8": {
+   "name": "Oracle",
+   "matches": 607,
+   "games": 7284,
+   "heroes": 44
+  },
+  "9": {
+   "name": "Phantom",
+   "matches": 707,
+   "games": 8472,
+   "heroes": 44
+  },
+  "10": {
+   "name": "Ascendant",
+   "matches": 229,
+   "games": 2748,
+   "heroes": 43
+  },
+  "11": {
+   "name": "Eternus",
+   "matches": 83,
+   "games": 984,
+   "heroes": 22
+  }
+ }
+}
