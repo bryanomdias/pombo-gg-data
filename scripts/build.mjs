@@ -4,9 +4,9 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 
 const API = 'https://api.deadlock-api.com/v1';
-const DAYS = Number(process.env.DAYS ?? 30);          // janela de partidas
-const PAGES = Number(process.env.PAGES ?? 3);         // páginas por elo
-const LIMIT = Number(process.env.LIMIT ?? 400);       // partidas por página
+const DAYS = Number(process.env.DAYS ?? 14);          // janela máxima de partidas
+const TOTAL = Number(process.env.TOTAL ?? 9000);      // quantas ranqueadas recentes baixar (todos os elos)
+let LIMIT = Number(process.env.LIMIT ?? 200);         // partidas por página (diminui sozinho se a API demorar)
 const MIN_SAMPLES = 20;                               // mínimo de partidas para publicar um herói/faixa
 const OUT = new URL('../data/', import.meta.url);
 
@@ -32,14 +32,19 @@ function last(series) { const v = Array.isArray(series) ? series.at(-1) : series
 function sumOrNull(a,b) { return a == null && b == null ? null : (a ?? 0) + (b ?? 0); }
 const sleep = ms => new Promise(r => setTimeout(r,ms));
 
-async function get(path, tries = 7) {
+async function get(path, tries = 6) {
   for (let attempt = 1; ; attempt++) {
     let res;
     try { res = await fetch(API + path,{signal:AbortSignal.timeout(180000),headers:{'user-agent':'pombo-gg-data (daily build)'}}); }
     catch (error) { if (attempt >= tries) throw error; await sleep(10000 * attempt); continue; }
     if (res.ok) return res.json();
     if (attempt >= tries || (res.status < 500 && res.status !== 429)) throw new Error(`HTTP ${res.status} em ${path.slice(0,120)}: ${(await res.text()).slice(0,200)}`);
-    const wait = Number(res.headers.get('retry-after')) * 1000 || 10000 * attempt;
+    if (res.status === 504) {
+      // a consulta demorou demais: tenta de novo pedindo menos partidas por vez
+      LIMIT = Math.max(50,Math.floor(LIMIT / 2));
+      path = path.replace(/limit=\d+/,'limit=' + LIMIT);
+    }
+    const wait = Math.min(60000,Number(res.headers.get('retry-after')) * 1000 || 10000 * attempt);
     console.log(`  ${res.status}, nova tentativa em ${Math.round(wait/1000)}s`);
     await sleep(wait);
   }
@@ -84,22 +89,22 @@ function summarize(store) {
   return heroes;
 }
 
-async function fetchTier(min,max) {
+async function fetchRecent() {
   const since = Math.floor(Date.now() / 1000) - DAYS * 86400;
   const matches = [];
   let maxId = null;
-  for (let page = 0; page < PAGES; page++) {
+  while (matches.length < TOTAL) {
     const params = new URLSearchParams({match_mode:'ranked',game_mode:'normal',min_unix_timestamp:String(since),
       include_info:'true',extra_player_columns:COLUMNS,order_by:'match_id',order_direction:'desc',limit:String(LIMIT)});
-    if (min != null) { params.set('min_average_badge',String(min)); params.set('max_average_badge',String(max)); }
     if (maxId) params.set('max_match_id',String(maxId - 1));
-    const rows = await get('/matches/metadata?' + params);
+    let rows;
+    try { rows = await get('/matches/metadata?' + params); }
+    catch (error) { console.log('  parou: ' + error.message); break; }
     if (!Array.isArray(rows) || !rows.length) break;
     matches.push(...rows);
     maxId = Math.min(...rows.map(r => r.match_id));
-    console.log(`  página ${page + 1}: ${rows.length} partidas`);
-    if (rows.length < LIMIT) break;
-    await sleep(2000);
+    console.log(`  ${matches.length} partidas (página de ${rows.length})`);
+    await sleep(1500);
   }
   return matches;
 }
@@ -128,26 +133,29 @@ function ingest(store,matches) {
 
 const ranks = (await get('/assets/ranks')).filter(r => Number.isInteger(r.tier) && r.tier >= 1 && r.name);
 await mkdir(OUT,{recursive:true});
+console.log('Baixando ranqueadas recentes de todos os elos…');
+const recent = await fetchRecent();
+const byTier = new Map();
+for (const match of recent) {
+  const badge = Number(match.average_badge ?? Math.round(((match.average_badge_team0 || 0) + (match.average_badge_team1 || 0)) / 2));
+  const tier = Math.floor(badge / 10);
+  if (!(tier >= 1)) continue;
+  if (!byTier.has(tier)) byTier.set(tier,[]);
+  byTier.get(tier).push(match);
+}
 const all = emptyStore();
-const index = {updated:new Date().toISOString(),days:DAYS,buckets:{0:'até 25 min',1:'25–35 min',2:'mais de 35 min'},tiers:{}};
+const index = {updated:new Date().toISOString(),matches:recent.length,buckets:{0:'até 25 min',1:'25–35 min',2:'mais de 35 min'},tiers:{}};
+ingest(all,recent);
 for (const rank of ranks.sort((a,b) => a.tier - b.tier)) {
-  const divisions = Object.keys(rank.images ?? {}).map(k => /^subrank(\d+)$/.exec(k)).filter(Boolean).map(m => Number(m[1]));
-  if (!divisions.length) continue;
-  const min = rank.tier * 10 + Math.min(...divisions), max = rank.tier * 10 + Math.max(...divisions);
-  console.log(`${rank.name} (${min}–${max})`);
-  let matches = [];
-  try { matches = await fetchTier(min,max); } catch (error) { console.log('  falhou: ' + error.message); continue; }
+  const matches = byTier.get(rank.tier) ?? [];
   const store = emptyStore();
   const games = ingest(store,matches);
-  ingest(all,matches);
   const heroes = summarize(store);
-  await writeFile(new URL(`bench-${rank.tier}.json`,OUT),JSON.stringify({updated:index.updated,tier:rank.tier,name:rank.name,matches:matches.length,heroes}));
+  if (Object.keys(heroes).length) await writeFile(new URL(`bench-${rank.tier}.json`,OUT),JSON.stringify({updated:index.updated,tier:rank.tier,name:rank.name,matches:matches.length,heroes}));
   index.tiers[rank.tier] = {name:rank.name,matches:matches.length,games,heroes:Object.keys(heroes).length};
-  console.log(`  ${matches.length} partidas, ${Object.keys(heroes).length} heróis`);
-  await sleep(3000);
+  console.log(`${rank.name}: ${matches.length} partidas, ${Object.keys(heroes).length} heróis`);
 }
-const totalMatches = Object.values(index.tiers).reduce((a,t) => a + t.matches,0);
-await writeFile(new URL('bench-all.json',OUT),JSON.stringify({updated:index.updated,tier:0,name:'Todos os elos',matches:totalMatches,heroes:summarize(all)}));
+await writeFile(new URL('bench-all.json',OUT),JSON.stringify({updated:index.updated,tier:0,name:'Todos os elos',matches:recent.length,heroes:summarize(all)}));
 await writeFile(new URL('index.json',OUT),JSON.stringify(index,null,1));
-console.log('Pronto: ' + totalMatches + ' partidas.');
-if (!Object.keys(index.tiers).length) process.exit(1);
+console.log('Pronto: ' + recent.length + ' partidas.');
+if (recent.length < 500) process.exit(1);
