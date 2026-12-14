@@ -1,5 +1,5 @@
 name: Atualizar medias
-on: {schedule: [{cron: '17 */3 * * *'}], workflow_dispatch: {}}
+on: {schedule: [{cron: '17 * * * *'}], workflow_dispatch: {}}
 permissions: {contents: write}
 concurrency: {group: build-data, cancel-in-progress: false}
-jobs: {build: {runs-on: ubuntu-latest, timeout-minutes: 100, steps: [{uses: actions/checkout@v4}, {uses: actions/setup-node@v4, with: {node-version: 20}}, {name: Calcular medias, run: bash scripts/run.sh}]}}
+jobs: {build: {runs-on: ubuntu-latest, timeout-minutes: 115, steps: [{uses: actions/checkout@v4}, {uses: actions/setup-node@v4, with: {node-version: 20}}, {name: Calcular medias, run: bash scripts/run.sh}]}}
