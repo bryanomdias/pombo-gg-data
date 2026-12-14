@@ -19,8 +19,10 @@ LAKE_OK=1
 python3 -m pip install --quiet --user --break-system-packages duckdb 2>/dev/null || python3 -m pip install --quiet --user duckdb || LAKE_OK=0
 if [ "$LAKE_OK" = 1 ]; then BUDGET_MIN=60 python3 scripts/lake.py || LAKE_OK=0; fi
 
-# 3. página Heróis (no máximo a cada 6 h)
-node scripts/heroes.mjs || echo "Página Heróis falhou; tenta de novo na próxima execução"
+# 3. página Heróis (no máximo a cada 3 h): pelo data lake; se falhar, pela API
+HEROES_OK=0
+if [ "$LAKE_OK" = 1 ]; then python3 scripts/heroes_lake.py && HEROES_OK=1 || echo "Página Heróis pelo data lake falhou"; fi
+if [ "$HEROES_OK" = 0 ]; then node scripts/heroes.mjs || echo "Página Heróis falhou; tenta de novo na próxima execução"; fi
 
 # 4. soma a janela e gera as médias (se o data lake falhou, baixa pela API com o tempo que sobrar)
 ELAPSED=$(( ($(date +%s) - START) / 60 ))
