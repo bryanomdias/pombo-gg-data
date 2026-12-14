@@ -13,16 +13,28 @@ else
   mkdir -p state
 fi
 
-# 2. página Heróis (no máximo a cada 6 h), depois os dias que faltam do histórico com o tempo que sobrar
+# 2. histórico das partidas: primeiro pelo data lake público (arquivos Parquet; rápido e sem carregar o banco da API)
 START=$(date +%s)
+LAKE_OK=1
+python3 -m pip install --quiet --user --break-system-packages duckdb 2>/dev/null || python3 -m pip install --quiet --user duckdb || LAKE_OK=0
+if [ "$LAKE_OK" = 1 ]; then BUDGET_MIN=60 python3 scripts/lake.py || LAKE_OK=0; fi
+
+# 3. página Heróis (no máximo a cada 6 h)
 node scripts/heroes.mjs || echo "Página Heróis falhou; tenta de novo na próxima execução"
+
+# 4. soma a janela e gera as médias (se o data lake falhou, baixa pela API com o tempo que sobrar)
 ELAPSED=$(( ($(date +%s) - START) / 60 ))
-BUDGET_MIN=$(( 75 - ELAPSED )) node scripts/build.mjs
+if [ "$LAKE_OK" = 1 ]; then
+  SKIP_FETCH=1 node scripts/build.mjs
+else
+  echo "Data lake indisponível; usando a API"
+  BUDGET_MIN=$(( 80 - ELAPSED )) node scripts/build.mjs
+fi
 
 git config user.name "pombo-gg-bot"
 git config user.email "pombo-gg-bot@users.noreply.github.com"
 
-# 3. salva o histórico (sobrescreve o branch state com um commit só)
+# 5. salva o histórico (sobrescreve o branch state com um commit só)
 (
   cd state
   git init --quiet
@@ -34,7 +46,7 @@ git config user.email "pombo-gg-bot@users.noreply.github.com"
   git -c http.https://github.com/.extraheader="$AUTH" push --quiet --force "$REPO_URL" state
 )
 
-# 4. publica as médias no main
+# 6. publica as médias no main
 git add data
 if git diff --cached --quiet; then echo "Médias sem mudança"; exit 0; fi
 git commit --quiet -m "Médias atualizadas $(date -u +%Y-%m-%d)"
