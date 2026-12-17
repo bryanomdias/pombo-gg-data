@@ -1,10 +1,10 @@
 {
- "updated": "2026-12-16T18:58:53.783Z",
+ "updated": "2026-12-17T00:58:40.447Z",
  "window_days": 30,
  "days": 30,
- "first_day": "2026-11-16",
- "last_day": "2026-12-15",
- "matches": 1156232,
+ "first_day": "2026-11-17",
+ "last_day": "2026-12-16",
+ "matches": 1147239,
  "buckets": {
   "0": "até 25 min",
   "1": "25–35 min",
@@ -13,57 +13,57 @@
  "tiers": {
   "1": {
    "name": "Initiate",
-   "player_games": 42538,
+   "player_games": 42370,
    "heroes": 44
   },
   "2": {
    "name": "Seeker",
-   "player_games": 602572,
+   "player_games": 594489,
    "heroes": 44
   },
   "3": {
    "name": "Acolyte",
-   "player_games": 2319415,
+   "player_games": 2298880,
    "heroes": 44
   },
   "4": {
    "name": "Sentinel",
-   "player_games": 3462092,
+   "player_games": 3423709,
    "heroes": 44
   },
   "5": {
    "name": "Mystic",
-   "player_games": 2880076,
+   "player_games": 2855051,
    "heroes": 44
   },
   "6": {
    "name": "Ritualist",
-   "player_games": 1655829,
+   "player_games": 1648182,
    "heroes": 44
   },
   "7": {
    "name": "Emissary",
-   "player_games": 1027714,
+   "player_games": 1021202,
    "heroes": 44
   },
   "8": {
    "name": "Oracle",
-   "player_games": 767068,
+   "player_games": 765409,
    "heroes": 44
   },
   "9": {
    "name": "Phantom",
-   "player_games": 796418,
+   "player_games": 794982,
    "heroes": 44
   },
   "10": {
    "name": "Ascendant",
-   "player_games": 267480,
+   "player_games": 267025,
    "heroes": 44
   },
   "11": {
    "name": "Eternus",
-   "player_games": 49740,
+   "player_games": 51756,
    "heroes": 44
   }
  }
