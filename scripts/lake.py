@@ -56,7 +56,9 @@ WITH raw AS (
   SELECT match_id, player_slot, created_at, duration_s, average_badge, hero_id, kills, deaths, assists, net_worth,
     "stats.gold_neutral_creep" AS gn, "stats.gold_treasure" AS gt, "stats.player_damage" AS pd,
     "stats.player_healing" AS ph, "stats.player_barriering" AS pb, "stats.boss_damage" AS bd, "stats.gold_denied" AS gd,
-    "power_up_buffs.is_permanent" AS perm, "power_up_buffs.pickup_times_s" AS pt
+    "power_up_buffs.is_permanent" AS perm, "power_up_buffs.pickup_times_s" AS pt,
+    "stats.teammate_healing" AS th, "stats.teammate_barriering" AS tb, "stats.damage_mitigated" AS dm,
+    "stats.damage_absorbed" AS da, "stats.player_damage_taken" AS dt
   FROM read_parquet({files}, union_by_name = true)
   WHERE {st} >= TIMESTAMP '{start}' AND {st} < TIMESTAMP '{end}' AND {ranked} AND {normal} AND duration_s >= 600 AND average_badge >= 10
   QUALIFY row_number() OVER (PARTITION BY match_id, player_slot ORDER BY created_at DESC) = 1
@@ -72,7 +74,11 @@ WITH raw AS (
     list_last(bd) / mins AS obj,
     list_sum(list_transform(range(1, len(perm) + 1), lambda i: CASE WHEN perm[i] THEN len(pt[i]) ELSE 0 END)) / mins AS buffs,
     list_last(gd) / mins AS negadas,
-    (kills + assists) / greatest(deaths, 1) AS kda
+    (kills + assists) / greatest(deaths, 1) AS kda,
+    -- papel no time: cura/escudo dados a aliados, dano evitado (mitigado + absorvido) e dano recebido
+    CASE WHEN list_last(th) IS NULL AND list_last(tb) IS NULL THEN NULL ELSE (coalesce(list_last(th), 0) + coalesce(list_last(tb), 0)) / mins END AS aliados,
+    CASE WHEN list_last(dm) IS NULL AND list_last(da) IS NULL THEN NULL ELSE (coalesce(list_last(dm), 0) + coalesce(list_last(da), 0)) / mins END AS mitigado,
+    list_last(dt) / mins AS recebido
   FROM raw
 )
 SELECT * FROM v
@@ -97,7 +103,8 @@ def fetch_day(day_start):
     FROM (SELECT tier, hero, bucket, unnest([
       {{'metric':'souls','value':souls}},{{'metric':'neutros','value':neutros}},{{'metric':'caixas','value':caixas}},
       {{'metric':'dano','value':dano}},{{'metric':'cura','value':cura}},{{'metric':'obj','value':obj}},
-      {{'metric':'buffs','value':buffs}},{{'metric':'negadas','value':negadas}},{{'metric':'kda','value':kda}}], recursive := true) FROM day)
+      {{'metric':'buffs','value':buffs}},{{'metric':'negadas','value':negadas}},{{'metric':'kda','value':kda}},
+      {{'metric':'aliados','value':aliados}},{{'metric':'mitigado','value':mitigado}},{{'metric':'recebido','value':recebido}}], recursive := true) FROM day)
     WHERE value IS NOT NULL AND value >= 0 GROUP BY ALL""").fetchall()
   for tier, hero, bucket, metric, b, c, s in rows:
     cell = cells.setdefault(f"{tier}|{hero}|{bucket}", {'n': 0, 'm': {}})
@@ -110,7 +117,12 @@ def fetch_day(day_start):
 os.makedirs(STATE, exist_ok=True)
 today = int(time.time()) // 86400 * 86400
 wanted = [today - (i + 1) * 86400 for i in range(WINDOW_DAYS)]
-have = {f[:10] for f in os.listdir(STATE) if f.endswith('.json.gz')}
+DAY_VERSION = 2  # 2 = inclui aliados/mitigado/recebido; dias de versão menor são refeitos
+def day_version(name):
+  try:
+    with gzip.open(os.path.join(STATE, name), 'rt') as fh: return json.load(fh).get('v', 1)
+  except Exception: return 0
+have = {f[:10] for f in os.listdir(STATE) if f.endswith('.json.gz') and day_version(f) >= DAY_VERSION}
 ymd = lambda t: dt.datetime.fromtimestamp(t, dt.timezone.utc).strftime('%Y-%m-%d')
 done = 0
 failed = 0
@@ -128,7 +140,7 @@ for t in wanted:
     continue
   if day['matches'] < 100:
     log(f"  {name}: só {day['matches']} partidas no data lake, não salvo"); continue
-  with gzip.open(os.path.join(STATE, name + '.json.gz'), 'wt') as fh: json.dump({'matches': day['matches'], 'cells': day['cells']}, fh)
+  with gzip.open(os.path.join(STATE, name + '.json.gz'), 'wt') as fh: json.dump({'v': DAY_VERSION, 'matches': day['matches'], 'cells': day['cells']}, fh)
   done += 1
   log(f"  {name}: {day['matches']} ranqueadas ({day['files']} arquivos) em {round(time.time() - t0)} s")
 log(f"Data lake: {done} dia(s) novo(s).")
