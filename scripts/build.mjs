@@ -20,7 +20,7 @@ const started = Date.now();
 
 // Faixas de duração: 0 = até 25 min, 1 = 25–35 min, 2 = mais de 35 min
 const bucketOf = s => s < 1500 ? 0 : s < 2100 ? 1 : 2;
-const METRICS = ['souls','neutros','caixas','dano','cura','obj','buffs','negadas','kda'];
+const METRICS = ['souls','neutros','caixas','dano','cura','obj','buffs','negadas','kda','aliados','mitigado','recebido'];
 const RATIO = new Set(['kda']);
 const read = {
   souls:   p => p.net_worth,
@@ -31,10 +31,14 @@ const read = {
   obj:     p => last(p.stats_boss_damage),
   buffs:   p => Array.isArray(p.power_up_buffs) ? p.power_up_buffs.filter(b => b.is_permanent).reduce((n,b) => n + (b.pickup_times_s?.length ?? b.value ?? 0),0) : null,
   negadas: p => last(p.stats_gold_denied),
-  kda:     p => [p.kills,p.deaths,p.assists].every(Number.isFinite) ? (p.kills + p.assists) / Math.max(1,p.deaths) : null
+  kda:     p => [p.kills,p.deaths,p.assists].every(Number.isFinite) ? (p.kills + p.assists) / Math.max(1,p.deaths) : null,
+  aliados: p => sumOrNull(last(p.stats_teammate_healing), last(p.stats_teammate_barriering)),
+  mitigado:p => sumOrNull(last(p.stats_damage_mitigated), last(p.stats_damage_absorbed)),
+  recebido:p => last(p.stats_player_damage_taken)
 };
 const COLUMNS = 'hero_id,kills,deaths,assists,net_worth,power_up_buffs,stats.player_damage,stats.boss_damage,' +
-  'stats.gold_neutral_creep,stats.gold_treasure,stats.gold_denied,stats.player_healing,stats.player_barriering';
+  'stats.gold_neutral_creep,stats.gold_treasure,stats.gold_denied,stats.player_healing,stats.player_barriering,' +
+  'stats.teammate_healing,stats.teammate_barriering,stats.damage_mitigated,stats.damage_absorbed,stats.player_damage_taken';
 
 function last(series) { const v = Array.isArray(series) ? series.at(-1) : series; return Number.isFinite(v) ? v : null; }
 function sumOrNull(a,b) { return a == null && b == null ? null : (a ?? 0) + (b ?? 0); }
